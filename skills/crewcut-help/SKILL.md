@@ -51,7 +51,7 @@ Settings
   ~/.claude/crewcut-levels/  the level of each project off the default; crewcut-mode mirrors
                              the last one set, for the status line
   statusline                 "statusLine": { "type": "command",
-                             "command": "node \"~/.claude/crewcut-statusline.js\"" }
+                             "command": "node \"~/.claude/crewcut-statusline.cjs\"" }
                              (the hook keeps that copy up to date; NO_COLOR=1
                              turns its colours off)
 

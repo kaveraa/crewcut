@@ -210,10 +210,10 @@ plain. On the first start without a status line configured, Claude offers
 once to add it to your settings; say yes, or add it yourself:
 
 ```json
-"statusLine": { "type": "command", "command": "node \"C:/Users/you/.claude/crewcut-statusline.js\"" }
+"statusLine": { "type": "command", "command": "node \"C:/Users/you/.claude/crewcut-statusline.cjs\"" }
 ```
 
-At session start the hook copies the script to `crewcut-statusline.js` next
+At session start the hook copies the script to `crewcut-statusline.cjs` next
 to your Claude settings, under a path that survives plugin updates. The
 level is kept per project (`crewcut-levels/` next to your settings, one
 file per project off the default), so two sessions in two repositories keep

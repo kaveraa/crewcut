@@ -212,11 +212,11 @@ configurée, Claude propose une fois de l'ajouter à vos réglages ; dites
 oui, ou ajoutez-la vous-même :
 
 ```json
-"statusLine": { "type": "command", "command": "node \"C:/Users/vous/.claude/crewcut-statusline.js\"" }
+"statusLine": { "type": "command", "command": "node \"C:/Users/vous/.claude/crewcut-statusline.cjs\"" }
 ```
 
 Au démarrage de la session, le hook copie le script dans
-`crewcut-statusline.js` à côté de vos réglages Claude, sous un chemin qui
+`crewcut-statusline.cjs` à côté de vos réglages Claude, sous un chemin qui
 survit aux mises à jour du plugin. Le niveau est gardé par projet
 (`crewcut-levels/` à côté de vos réglages, un fichier par projet hors du
 niveau par défaut), donc deux sessions dans deux dépôts gardent chacune le
