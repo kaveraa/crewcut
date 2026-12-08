@@ -5,6 +5,23 @@ follows Keep a Changelog and the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-08
+
+### Added
+
+- Compatible with mattpocock/skills: when that plugin is enabled, the
+  ruleset gains one line that lets a skill such as tdd, code-review,
+  research, to-spec or pr set its own steps, tests, docs, subagents and
+  output format, while the rules still shape the code it writes. Without
+  the plugin, and in every eval run, the ruleset is unchanged.
+
+### Fixed
+
+- The status line copy is now `crewcut-statusline.cjs`: a `package.json`
+  with `"type": "module"` above the Claude config dir turned the `.js` copy
+  into an ES module and broke the status line. A status line set up on the
+  old copy is moved to the new one at session start.
+
 ## [0.17.1] - 2026-11-13
 
 ### Changed

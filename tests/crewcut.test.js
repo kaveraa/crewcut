@@ -592,35 +592,35 @@ test('review is never a default', () => {
 test('session startup nudges once about the statusline when none is configured', () => {
   const dir = tempDir();
   const first = payload(run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir })).additionalContext;
-  assert.match(first, /crewcut-statusline\.js/);
+  assert.match(first, /crewcut-statusline\.cjs/);
   assert.doesNotMatch(first, /hooks[\\/]statusline\.js/);
   assert.match(first, /"statusLine"/);
   assert.ok(fs.existsSync(path.join(dir, 'crewcut-nudged')));
-  assert.ok(fs.existsSync(path.join(dir, 'crewcut-statusline.js')));
+  assert.ok(fs.existsSync(path.join(dir, 'crewcut-statusline.cjs')));
   const second = payload(run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir })).additionalContext;
-  assert.doesNotMatch(second, /statusline\.js/);
+  assert.doesNotMatch(second, /statusline\.c?js/);
 });
 
 test('session startup does not nudge inside an eval run', () => {
   const dir = tempDir();
   const text = payload(run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_EVAL_CONFINED: '1' })).additionalContext;
   assert.match(text, /^CREWCUT ACTIVE/);
-  assert.doesNotMatch(text, /statusline\.js/);
+  assert.doesNotMatch(text, /statusline\.cjs/);
   assert.ok(!fs.existsSync(path.join(dir, 'crewcut-nudged')));
   const zero = tempDir();
   const again = payload(run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: zero, CLAUDE_CODE_EVAL_CONFINED: '0' })).additionalContext;
-  assert.match(again, /statusline\.js/);
+  assert.match(again, /statusline\.cjs/);
 });
 
 test('session startup does not nudge when a statusline exists, on compact, or when off', () => {
   const withStatus = tempDir();
   fs.writeFileSync(path.join(withStatus, 'settings.json'), '{"statusLine":{"type":"command","command":"x"}}');
   const text = payload(run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: withStatus })).additionalContext;
-  assert.doesNotMatch(text, /statusline\.js/);
+  assert.doesNotMatch(text, /statusline\.c?js/);
   assert.ok(!fs.existsSync(path.join(withStatus, 'crewcut-nudged')));
   const compact = tempDir();
   fs.writeFileSync(path.join(compact, 'crewcut-mode'), 'full\n');
-  assert.doesNotMatch(payload(run('session', '{"source":"compact"}', { CLAUDE_CONFIG_DIR: compact })).additionalContext, /statusline\.js/);
+  assert.doesNotMatch(payload(run('session', '{"source":"compact"}', { CLAUDE_CONFIG_DIR: compact })).additionalContext, /statusline\.c?js/);
   const off = tempDir();
   assert.equal(run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: off, CREWCUT_DEFAULT_MODE: 'off' }), '');
 });
@@ -644,7 +644,7 @@ test('statusline.js survives empty stdin and a missing level file', () => {
 test('the copied statusline script is standalone and gets refreshed at startup', () => {
   const dir = tempDir();
   run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir });
-  const copy = path.join(dir, 'crewcut-statusline.js');
+  const copy = path.join(dir, 'crewcut-statusline.cjs');
   fs.writeFileSync(path.join(dir, 'crewcut-mode'), 'lite\n');
   const out = execFileSync(process.execPath, [copy], {
     input: JSON.stringify({ model: { display_name: 'Opus' }, workspace: { current_dir: 'C:/work/shop' } }),
@@ -655,7 +655,7 @@ test('the copied statusline script is standalone and gets refreshed at startup',
   fs.writeFileSync(copy, '// stale');
   run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir });
   assert.notEqual(fs.readFileSync(copy, 'utf8'), '// stale');
-  assert.ok(!fs.existsSync(path.join(tempDir(), 'crewcut-statusline.js')), 'no copy without a session start');
+  assert.ok(!fs.existsSync(path.join(tempDir(), 'crewcut-statusline.cjs')), 'no copy without a session start');
 });
 
 test('the real ruleset carries the plain-punctuation rule at every active level', () => {
@@ -703,14 +703,14 @@ test('uninstall removes the plugin state and only its own status line entry', ()
   run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir });
   writeConfig(dir, { defaultLevel: 'lite' });
   const settings = path.join(dir, 'settings.json');
-  const command = 'node "' + path.join(dir, 'crewcut-statusline.js') + '"';
+  const command = 'node "' + path.join(dir, 'crewcut-statusline.cjs') + '"';
   fs.writeFileSync(settings, JSON.stringify({ theme: 'dark', statusLine: { type: 'command', command } }));
   run('prompt', promptInput('/crewcut ultra'), { CLAUDE_CONFIG_DIR: dir, CLAUDE_PROJECT_DIR: tempDir() });
   const removed = uninstall(dir);
-  assert.deepEqual(removed, ['crewcut-mode', 'crewcut-nudged', 'crewcut-statusline.js', 'crewcut.json', 'crewcut-levels', 'statusLine in settings.json']);
+  assert.deepEqual(removed, ['crewcut-mode', 'crewcut-nudged', 'crewcut-statusline.cjs', 'crewcut.json', 'crewcut-levels', 'statusLine in settings.json']);
   assert.ok(!fs.existsSync(path.join(dir, 'crewcut-levels')));
   assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')), { theme: 'dark' });
-  for (const name of ['crewcut-mode', 'crewcut-nudged', 'crewcut-statusline.js', 'crewcut.json']) {
+  for (const name of ['crewcut-mode', 'crewcut-nudged', 'crewcut-statusline.cjs', 'crewcut.json']) {
     assert.ok(!fs.existsSync(path.join(dir, name)), name);
   }
   assert.deepEqual(uninstall(dir), []);
@@ -973,4 +973,29 @@ test('map.js lists the versions the manifests declare, plain names and ranges on
   const dir = tempDir();
   const out = run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir, CLAUDE_PROJECT_DIR: root });
   assert.match(payload(out).additionalContext, /Versions this project declares: node >=22, next 16\.3\.1/);
+});
+
+test('the mattpocock skills line joins the rules only when that plugin is enabled', () => {
+  const dir = tempDir();
+  const session = () => payload(run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir })).additionalContext;
+  assert.doesNotMatch(session(), /mattpocock/);
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ enabledPlugins: { 'mattpocock-skills@claude-plugins-official': true } }));
+  assert.match(session(), /^Skills: a mattpocock skill/m);
+  assert.match(payload(run('subagent', '{}', { CLAUDE_CONFIG_DIR: dir })).additionalContext, /^Skills: a mattpocock skill/m);
+  assert.match(payload(run('prompt', promptInput('/crewcut ultra'), { CLAUDE_CONFIG_DIR: dir })).additionalContext, /^Skills: a mattpocock skill/m);
+  assert.equal(run('prompt', promptInput('/crewcut off'), { CLAUDE_CONFIG_DIR: dir }).includes('mattpocock'), false);
+});
+
+test('a status line set up on the old .js copy moves to the .cjs copy at startup', () => {
+  const dir = tempDir();
+  const legacy = path.join(dir, 'crewcut-statusline.js');
+  fs.writeFileSync(legacy, '// old copy');
+  const settings = path.join(dir, 'settings.json');
+  fs.writeFileSync(settings, JSON.stringify({ theme: 'dark', statusLine: { type: 'command', command: `node "${legacy}"` } }));
+  run('session', '{"source":"startup"}', { CLAUDE_CONFIG_DIR: dir });
+  assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')), {
+    theme: 'dark', statusLine: { type: 'command', command: `node "${path.join(dir, 'crewcut-statusline.cjs')}"` },
+  });
+  assert.ok(fs.existsSync(path.join(dir, 'crewcut-statusline.cjs')));
+  assert.ok(!fs.existsSync(legacy));
 });

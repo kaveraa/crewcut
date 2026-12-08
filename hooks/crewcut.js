@@ -20,7 +20,9 @@ const MAP_FILE = path.join(__dirname, 'map.js');
 const MAP_TIMEOUT_MS = 3000; // the map is a bonus: never hold the rules for it
 const MATCHER_TIMEOUT_MS = 100; // a pathological pattern must not stall the hook
 const STATUSLINE_FILE = path.join(__dirname, 'statusline.js');
-const STATUSLINE_COPY = 'crewcut-statusline.js';
+// .cjs: a "type": "module" package.json above the config dir must not turn it into ESM.
+const STATUSLINE_COPY = 'crewcut-statusline.cjs';
+const LEGACY_STATUSLINE_COPY = 'crewcut-statusline.js';
 const SETTINGS_FILE = 'settings.json';
 const STDIN_GRACE_MS = 1000; // never hang a session on a stdin that never closes
 const OFF_PHRASES = ['stop crewcut', 'normal mode'];
@@ -131,7 +133,7 @@ function subagentMatcher(env, dir) {
 // Removes everything the plugin wrote next to the Claude settings.
 function uninstall(dir) {
   const removed = [];
-  for (const name of [LEVEL_FILE, NUDGE_FILE, STATUSLINE_COPY, CONFIG_FILE]) {
+  for (const name of [LEVEL_FILE, NUDGE_FILE, STATUSLINE_COPY, LEGACY_STATUSLINE_COPY, CONFIG_FILE]) {
     try {
       fs.unlinkSync(path.join(dir, name));
       removed.push(name);
@@ -149,7 +151,7 @@ function uninstall(dir) {
     const file = path.join(dir, SETTINGS_FILE);
     const settings = readJson(file);
     const command = settings.statusLine && String(settings.statusLine.command || '');
-    if (command && command.includes(STATUSLINE_COPY)) {
+    if (command && [STATUSLINE_COPY, LEGACY_STATUSLINE_COPY].some((name) => command.includes(name))) {
       delete settings.statusLine;
       fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
       removed.push('statusLine in ' + SETTINGS_FILE);
@@ -173,6 +175,16 @@ function languageLine(code) {
 function withLanguage(rules, dir) {
   const code = configuredLanguage(dir);
   return rules && code !== 'en' ? `${rules}\n${languageLine(code)}` : rules;
+}
+
+// Only when mattpocock-skills is enabled, so the measured ruleset stays unchanged.
+const SKILLS_LINE = 'Skills: a mattpocock skill (tdd, code-review, research, to-spec, pr...) or its brief sets its own steps, '
+  + 'tests, docs, subagents and output format; these rules still shape the code it writes.';
+
+function withSkills(rules, dir) {
+  const plugins = readJson(path.join(dir, SETTINGS_FILE)).enabledPlugins ?? {};
+  const enabled = Object.entries(plugins).some(([name, on]) => on === true && name.startsWith('mattpocock-skills@'));
+  return rules && enabled ? `${rules}\n${SKILLS_LINE}` : rules;
 }
 
 // One-time question at the first session; English is stored so it is never asked again.
@@ -293,9 +305,23 @@ function refreshStatuslineCopy(dir) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(copy, source);
     }
+    migrateLegacyStatusline(dir);
   } catch {
     // best effort: the status line keeps its last copy
   }
+}
+
+// Points a status line set up before 0.17.2 at the .cjs copy, then drops the old file.
+function migrateLegacyStatusline(dir) {
+  const legacy = path.join(dir, LEGACY_STATUSLINE_COPY);
+  if (!fs.existsSync(legacy)) return;
+  const file = path.join(dir, SETTINGS_FILE);
+  const settings = readJson(file);
+  const command = settings.statusLine && String(settings.statusLine.command || '');
+  if (!command || !command.includes(LEGACY_STATUSLINE_COPY)) return;
+  settings.statusLine.command = command.replaceAll(LEGACY_STATUSLINE_COPY, STATUSLINE_COPY);
+  fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
+  fs.rmSync(legacy, { force: true });
 }
 
 // One-time offer to show the level in the status line, when none is configured.
@@ -341,9 +367,10 @@ function onSession(input, env, dir) {
   const keep = KEEP_LEVEL_SOURCES.includes(input.source);
   const level = (keep && readLevel(dir, env)) || defaultLevel(env, dir);
   if (!keep) writeLevel(dir, level, env);
-  const rules = withLanguage(loadRuleset(level, rulesetOptions(dir, env)), dir);
+  const rules = withSkills(withLanguage(loadRuleset(level, rulesetOptions(dir, env)), dir), dir);
   if (!rules) return '';
-  if (!keep && fs.existsSync(statuslineCopy(dir))) refreshStatuslineCopy(dir);
+  const copies = [STATUSLINE_COPY, LEGACY_STATUSLINE_COPY].map((name) => path.join(dir, name));
+  if (!keep && copies.some((file) => fs.existsSync(file))) refreshStatuslineCopy(dir);
   const map = mapEnabled(env, dir) ? codebaseMap(env) : '';
   const offers = keep || isEvalRun(env) ? [] : [languageOffer(dir), testsOffer(dir), statuslineNudge(dir)];
   return envelope('SessionStart', [rules, map, ...offers].filter(Boolean).join('\n\n'));
@@ -365,7 +392,7 @@ function onSubagent(input, env, dir) {
   const agentType = typeof input.agent_type === 'string' ? input.agent_type.trim() : '';
   if (matcher ? agentType && !matches(matcher, agentType) : NO_CODE_AGENTS.test(agentType)) return '';
   const level = readLevel(dir, env) || defaultLevel(env, dir);
-  return envelope('SubagentStart', loadRuleset(level, rulesetOptions(dir, env)));
+  return envelope('SubagentStart', withSkills(loadRuleset(level, rulesetOptions(dir, env)), dir));
 }
 
 function onPrompt(input, env, dir) {
@@ -409,7 +436,7 @@ function onPrompt(input, env, dir) {
   }
   const level = command.level;
   writeLevel(dir, level, env);
-  const rules = withLanguage(loadRuleset(level, rulesetOptions(dir, env)), dir);
+  const rules = withSkills(withLanguage(loadRuleset(level, rulesetOptions(dir, env)), dir), dir);
   const text = rules ? `crewcut: ${level}\n\n${rules}` : `crewcut: ${level}`;
   return envelope('UserPromptSubmit', text);
 }
